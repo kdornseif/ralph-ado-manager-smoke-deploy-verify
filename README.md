@@ -364,3 +364,47 @@ matches at least one entry in the change set's `affected_artifacts` list
 - All changes should include tests and pass the full test suite before merging.
 - Use pull requests as the primary contribution mechanism; PRs are also a first-class entry
   point for Config Change Sets in this system.
+
+---
+
+## Production / Docker
+
+Quickstart (production images)
+
+1. Copy environment example and fill in secrets:
+
+   cp .env.example .env
+
+2. Build images:
+
+   docker compose build
+
+3. Run the one-shot database migration service (creates/updates the SQLite schema in the named volume):
+
+   docker compose run --rm migrate
+
+4. Start the stack (backend + frontend):
+
+   docker compose up -d
+
+Alternative single-command flow (build + run migrate then start stack):
+
+   docker compose up --build --abort-on-container-exit --exit-code-from migrate && docker compose up -d
+
+Notes:
+
+- The backend reads configuration from environment variables. The docker-compose file forwards required variables by name; do not hard-code secrets in the compose file. Use a .env file or inject values from the host environment.
+- The frontend supports runtime injection of VITE_API_BASE_URL via the container entrypoint (env-config.js)
+  - The compose file sets VITE_API_BASE_URL to http://backend:8000 for service-to-service resolution inside the stack.
+  - For public deployments, override VITE_API_BASE_URL with the publicly accessible backend URL.
+- Volume and ownership:
+  - The SQLite database is persisted in the named volume `ralph_data` mounted into /app inside the backend container.
+  - On first run a fresh named volume may be owned by root; the `migrate` service performs a chown to ensure the non-root runtime user can write the DB file.
+
+Operations:
+
+- To inspect logs: docker compose logs backend or docker logs <container>
+- To remove the stack and volume: docker compose down -v
+
+Please run the verification steps locally (build, migrate, up, curl /health and frontend port). If you want CI to validate these steps, add a GitHub Actions job that uses Docker and docker-compose to run the smoke tests.
+

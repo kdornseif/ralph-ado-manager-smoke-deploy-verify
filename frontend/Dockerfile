@@ -16,6 +16,9 @@ RUN npm run build
 # ---------------------------------------------------------------
 FROM nginx:1.27-alpine AS runtime
 
+# Install wget so the entrypoint can poll backend /health before starting nginx
+RUN apk add --no-cache wget
+
 # Replace the default nginx config with the SPA-routing config
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
