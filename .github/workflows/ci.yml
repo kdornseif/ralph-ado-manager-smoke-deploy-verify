@@ -41,6 +41,20 @@ jobs:
         run: npm run test -- --run
         working-directory: frontend
 
+  terraform-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.5"
+      - name: Terraform init
+        run: terraform init -backend=false
+        working-directory: infra
+      - name: Terraform validate
+        run: terraform validate
+        working-directory: infra
+
   docker-smoke:
     needs: [backend-tests, frontend-tests]
     runs-on: ubuntu-latest
