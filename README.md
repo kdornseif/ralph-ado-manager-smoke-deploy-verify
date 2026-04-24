@@ -348,17 +348,17 @@ importing pre-existing ADO resources, rollback, and scoped applies.
 By default Terraform stores state in `infra/terraform.tfstate` (local backend). This file is
 created on the first `terraform apply` and updated on every subsequent apply or import.
 
-- **Never commit `terraform.tfstate`** -- it contains resource IDs and may contain sensitive
-  attribute values. The file is already listed in `.gitignore`.
+- Default location: `infra/terraform.tfstate` (local backend, created on first `terraform apply`).
 - For shared team use, configure a remote backend (e.g., Azure Blob Storage or Terraform Cloud)
   in `infra/main.tf` before the first apply so state is shared and locked across operators.
+- The state file contains resource IDs and may include sensitive attribute values; never commit it. The file is listed in `.gitignore`.
 
-**Backup the state file before any destructive operation:**
+Backup the state file before any destructive operation using the same Docker volume pattern used elsewhere in this README:
 
-```bash
+```
 docker run --rm \
-  -v "$(pwd)/infra":/infra \
-  -v "$(pwd)":/backup \
+  -v $(pwd)/infra:/infra \
+  -v $(pwd):/backup \
   alpine tar czf /backup/terraform_state_backup.tar.gz -C /infra terraform.tfstate
 ```
 
@@ -371,11 +371,8 @@ import it into Terraform state so future applies do not try to recreate it.
 
 **Via the web UI (recommended):**
 
-1. Open the change set detail view for a change set whose payload contains
-   `terraform_resource_address` (e.g., `azuredevops_workitemtype.config_change_set`) and
-   `terraform_resource_id` (the ADO resource GUID or name).
-2. Click **Import to Terraform State**. The backend calls `terraform init` then
-   `terraform import <address> <id>` and records the result on the change set.
+1. Open the change set detail view for a change set whose payload contains `terraform_resource_address` (e.g., `azuredevops_workitemtype.config_change_set`) and `terraform_resource_id` (the ADO resource GUID or name).
+2. Click **Import to Terraform State** or call the backend endpoint directly: `POST /change-sets/{id}/terraform-import`. The backend will run `terraform init` then `terraform import <address> <id>` and record the result on the change set.
 3. Click **Preview IaC Plan** after a successful import to confirm no unintended drift.
 
 **Via the CLI:**
@@ -388,98 +385,37 @@ terraform import <resource_address> <ado_resource_id>
 terraform import azuredevops_workitemtype.config_change_set <wit-name>
 ```
 
-After import, run `terraform plan` to verify the state matches your configuration before the
-next apply.
+After import, run `terraform plan` to verify the state matches your configuration before the next apply.
 
 ### Rollback Procedure
 
 If a `terraform apply` produces an undesired result:
 
-1. **Restore the pre-apply state file** from a backup (see above).
-2. **Re-apply the previous configuration:**
-   ```bash
-   cd infra/
-   terraform apply    # reconciles live ADO resources back to the restored state
-   ```
-   Alternatively, use the UI's **Apply IaC** button on a change set whose payload matches the
-   previous desired configuration.
+1. Restore the pre-apply state file from a backup (see State File section above).
+2. Re-run `terraform apply` with the restored state (it will reconcile live ADO resources back to the recorded state). Alternatively, use `POST /change-sets/{id}/terraform-apply` via the UI on an appropriately reverted config change set.
 
 If no backup is available:
 
-- Use `terraform import` to re-map known resources into a fresh state file, then plan and apply
-  the last known-good configuration.
-- For fields and work item type associations that were removed, re-run apply with the original
-  resource definitions present in the configuration.
+- Use `terraform import` to re-map known resources into a fresh state file, then plan and apply the last known-good configuration.
+- Reintroduce any removed definitions required to restore associations before applying.
 
-> **Note:** Some ADO resource types (e.g., custom processes) cannot be fully restored via the
-> API once deleted. Always back up state before a destructive apply or `terraform destroy`.
+> **Note:** Some ADO resource types cannot be restored via the API once deleted. Always back up state before a destructive apply or `terraform destroy`.
 
 ### Scoped Applies with -target
 
-To apply only a single resource without touching others -- useful when staging a large change
-incrementally or recovering from a partially failed apply:
+To apply only a single resource without affecting others — useful for staging a large change set incrementally or recovering from a partially failed apply:
 
-**Via the web UI:**
+- Use the backend's `terraform_target` field on the change set payload and set it to the Terraform resource address (e.g., `azuredevops_workitemtype.config_change_set`) before clicking **Apply IaC**. The backend passes `-target=<address>` to `terraform apply`.
+- CLI usage: `terraform apply -target=<address>` inside `infra/`.
 
-Set `terraform_target` in the change set payload to the resource address (e.g.,
-`azuredevops_workitemtype.config_change_set`) before clicking **Apply IaC**. The backend
-passes `-target=<address>` to `terraform apply` automatically.
+Use `-target` with care: Terraform may mark dependent resources as tainted or unknown until a full (untargeted) apply is run. Always follow a targeted apply with a full plan review.
 
-**Via the CLI:**
+### Environment Variables (docker-compose quickstart)
 
-```bash
-cd infra/
-terraform apply -target=azuredevops_workitemtype.config_change_set
-```
+Ensure `INFRA_DIR` and `IAC_BASE_BRANCH` are documented in the environment variables table in this README. Defaults used by the project:
 
-Use `-target` with care: Terraform may mark dependent resources as tainted or unknown until a
-full (untargeted) apply is run. Always follow a targeted apply with a full plan review.
-
----
-
-## Terraform Operations
-
-This section provides operational guidance for day-two Terraform activities when using the infra/ directory.
-
-### 1. State File
-
-- Default location: `infra/terraform.tfstate` (local backend, created on first `terraform apply`).
-- For shared team use, configure a remote backend (e.g., Azure Blob Storage) in `infra/main.tf` before the first apply.
-- The state file contains resource IDs and sensitive attribute values; never commit it.
-- Backup one-liner using the same Docker volume pattern already shown in the README:
-
-```
-docker run --rm \
-  -v $(pwd)/infra:/infra \
-  -v $(pwd):/backup \
-  alpine tar czf /backup/terraform_state_backup.tar.gz -C /infra terraform.tfstate
-```
-
-### 2. Importing Existing ADO Resources
-
-- Use the UI's **Import to Terraform State** button (step 5c in the walkthrough) or call the backend endpoint directly (`POST /change-sets/{id}/terraform-import`).
-- For manual CLI imports: `terraform import <resource_address> <ado_resource_id>` inside `infra/`.
-- The backend derives `<resource_address>` and `<ado_resource_id>` from the change set payload fields `terraform_resource_address` and `terraform_resource_id`.
-- After import, run `terraform plan` (or use the UI's **Preview IaC Plan**) to confirm no unintended drift.
-
-### 3. Rollback Procedure
-
-- If a `terraform apply` produces an undesired result:
-  1. Restore the pre-apply state file from a backup (see State File section above).
-  2. Re-run `terraform apply` with the restored state (it will reconcile live ADO resources back to the recorded state). Or use `POST /change-sets/{id}/terraform-apply` via the UI on an appropriately reverted config change set.
-- If the state file was not backed up, use `terraform import` to re-map known resources, then plan and apply the previous desired configuration.
-- Note: ADO resource destruction (`terraform destroy`) is irreversible for some resource types; always back up state before a potentially destructive apply.
-
-### 4. Scoped Applies with -target
-
-- To apply only a single resource without affecting others, use the backend's `terraform_target` field on the change set payload. Set `terraform_target` to the Terraform resource address (e.g., `azuredevops_workitemtype.config_change_set`) before clicking **Apply IaC**.
-- The backend passes `-target=<address>` to `terraform apply`.
-- For CLI usage: `terraform apply -target=<address>` inside `infra/`.
-- Use scoped applies when you need to stage a large change set incrementally or recover from a partially failed apply.
-
-### 5. Environment Variables (docker-compose quickstart)
-
-The environment variables reference already includes `INFRA_DIR` and `IAC_BASE_BRANCH`. Verify they are accurate before changing them. `INFRA_DIR` defaults to `infra/` and `IAC_BASE_BRANCH` defaults to `main`.
+- `INFRA_DIR`: Optional path (absolute or relative) to the Terraform working directory used by the backend for IaC operations (defaults to `infra/`).
+- `IAC_BASE_BRANCH`: Base branch that generated IaC PRs target (default: `main`).
 
 ## Notification and Subscription API
 
