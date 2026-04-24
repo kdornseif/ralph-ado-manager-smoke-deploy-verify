@@ -9,8 +9,8 @@ docker compose build backend
 echo "2) Verify backend runs as non-root user (whoami from compose run)"
 docker compose run --rm --entrypoint whoami backend
 
-echo "3) Run migrations (migrate service)"
-docker compose run --rm migrate
+echo "3) Run migrations (migrate service, in-memory DB)"
+docker compose run --rm -e DATABASE_URL=sqlite+aiosqlite:///:memory: migrate
 
 echo "4) Start backend"
 docker compose up -d backend
