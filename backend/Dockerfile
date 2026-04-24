@@ -20,6 +20,10 @@ RUN useradd --system --no-create-home --shell /usr/sbin/nologin appuser
 
 WORKDIR /app
 
+# Copy application source from the builder so the runtime python can find the package
+COPY --from=builder /build/src /app/src
+ENV PYTHONPATH=/app/src
+
 # Copy installed packages and the uvicorn binary from the builder
 COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
 COPY --from=builder /usr/local/bin/uvicorn /usr/local/bin/uvicorn
