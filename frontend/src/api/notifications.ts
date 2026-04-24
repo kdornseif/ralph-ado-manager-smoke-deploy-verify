@@ -1,6 +1,5 @@
 import type { Notification } from "../types";
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api";
+import { API_BASE } from "./config";
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {

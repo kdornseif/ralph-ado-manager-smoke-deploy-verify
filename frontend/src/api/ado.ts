@@ -1,6 +1,5 @@
 import type { OrgInfo } from "../types";
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api";
+import { API_BASE } from "./config";
 
 export async function testAdoConnection(
   orgUrl: string,
