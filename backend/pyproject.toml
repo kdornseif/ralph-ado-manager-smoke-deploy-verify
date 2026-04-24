@@ -26,7 +26,7 @@ dev = [
 ]
 
 [tool.hatch.build]
-package-dir = { "": "src" }
+package-dir = { "" = "src" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["ralph_ado"]

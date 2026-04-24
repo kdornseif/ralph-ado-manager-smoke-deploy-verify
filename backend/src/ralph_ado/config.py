@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     # Production ADO organization (required to use Promote to Production).
     ado_prod_org_url: str = ""
     ado_prod_pat: str = ""
+    # Logging level for structured JSON output (e.g. DEBUG, INFO, WARNING, ERROR).
+    log_level: str = "INFO"
 
     @classmethod
     def from_env_compat(cls):
@@ -37,7 +39,7 @@ class Settings(BaseSettings):
         for field in (
             "ado_org_url", "ado_pat", "llm_api_key", "llm_base_url", "llm_model", "infra_dir",
             "iac_git_project", "iac_git_repo", "iac_base_branch",
-            "ado_prod_org_url", "ado_prod_pat",
+            "ado_prod_org_url", "ado_prod_pat", "log_level",
         ):
             # prefer explicit env var matching field, then uppercase variant
             val = os.getenv(field) or os.getenv(field.upper())
