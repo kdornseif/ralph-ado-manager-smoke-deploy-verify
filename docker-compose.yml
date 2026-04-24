@@ -33,12 +33,11 @@ services:
     volumes:
       - ralph_data:/app
     healthcheck:
-      test: ["CMD", "python", "-c",
-             "import urllib.request,sys; urllib.request.urlopen('http://localhost:8000/health', timeout=5); sys.exit(0)"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 15s
+      retries: 3
+      start_period: 5s
 
   frontend:
     build:
@@ -47,9 +46,9 @@ services:
     ports:
       - "5173:80"
     environment:
-      # VITE_API_BASE_URL must be reachable by the user's browser, not just
-      # within the Docker network. Default: the backend exposed on localhost.
-      - VITE_API_BASE_URL=${VITE_API_BASE_URL:-http://localhost:8000}
+      VITE_API_BASE_URL: "http://backend:8000"
+      # Note: For production deployments where the backend is exposed under a public URL,
+      # override VITE_API_BASE_URL in the host environment or .env file.
     depends_on:
       backend:
         condition: service_healthy
