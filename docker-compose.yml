@@ -4,13 +4,44 @@ version: "3.9"
 #
 # Quickstart:
 #   cp .env.example .env   # fill in ADO_ORG_URL, ADO_PAT, LLM_API_KEY
-#   docker compose up --build
+#   docker compose build
+#   # Run database migrations once before starting the stack:
+#   docker compose run --rm migrate
+#   docker compose up -d
+#
+# Alternative (single-command):
+#   docker compose up --build --abort-on-container-exit --exit-code-from migrate && docker compose up -d
 #
 # The frontend browser code calls the backend directly via VITE_API_BASE_URL.
-# For local use the default (http://localhost:8000) works out of the box.
-# For a remote deployment set VITE_API_BASE_URL to the public backend URL.
+# For local use the default (http://backend:8000) works for service-to-service calls inside the stack.
+# For public deployments set VITE_API_BASE_URL to the publicly reachable backend URL (see README).
 
 services:
+  # One-shot migration service. Builds the backend image, mounts the same data volume,
+  # forwards environment variables from the host, runs the application's init_db logic,
+  # and exits with a successful code when migrations/initialization complete.
+  migrate:
+    build:
+      context: ./backend
+    restart: "no"
+    environment:
+      - ADO_ORG_URL
+      - ADO_PAT
+      - LLM_API_KEY
+      - LLM_BASE_URL
+      - LLM_MODEL
+      - DATABASE_URL
+      - ADO_PROD_ORG_URL
+      - ADO_PROD_PAT
+      - IAC_GIT_PROJECT
+      - IAC_GIT_REPO
+      - IAC_BASE_BRANCH
+      - INFRA_DIR
+    volumes:
+      - ralph_data:/app
+    # Run the app's init_db() which creates/updates the SQLite schema used by the service.
+    command: ["python","-c","import asyncio; from ralph_ado.database import init_db; asyncio.run(init_db())"]
+
   backend:
     build:
       context: ./backend
@@ -32,7 +63,7 @@ services:
       - INFRA_DIR
     volumes:
       - ralph_data:/app
-    # Use the HEALTHCHECK defined in the backend image (python-based) to avoid requiring curl
+    # The backend image defines a HEALTHCHECK which docker-compose can observe.
 
   frontend:
     build:
@@ -42,11 +73,17 @@ services:
       - "5173:80"
     environment:
       VITE_API_BASE_URL: "http://backend:8000"
-      # Note: For production deployments where the backend is exposed under a public URL,
-      # override VITE_API_BASE_URL in the host environment or .env file.
+    # Use a simple depends_on (no 'condition') for portability across docker compose implementations.
     depends_on:
-      backend:
-        condition: service_healthy
+      - backend
+    # NOTE: The docker-compose v3 'condition' form is not portable. To ensure the frontend
+    # only serves traffic after the backend is healthy, run migrations/startup with one of:
+    # 1) Run migrations explicitly, then start the stack:
+    #      docker compose run --rm migrate
+    #      docker compose up -d
+    # 2) Run the migrate-first abort-on-exit flow shown in the header comments.
+    # 3) Alternatively modify the frontend image to include a tiny entrypoint that polls
+    #    http://backend:8000/health before launching nginx.
 
 volumes:
   ralph_data:
