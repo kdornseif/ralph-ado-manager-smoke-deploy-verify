@@ -13,6 +13,13 @@ class ChangeSetStatus(StrEnum):
     promoted = "promoted"
 
 
+class ApplyStatus(StrEnum):
+    idle = "idle"
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+
+
 class ChangeSetEntryPoint(StrEnum):
     pr = "pr"
     prompt = "prompt"
@@ -49,6 +56,7 @@ class ChangeSetRead(ChangeSetBase):
 
     id: str
     status: ChangeSetStatus
+    apply_status: ApplyStatus = ApplyStatus.idle
     promoted_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

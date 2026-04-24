@@ -39,6 +39,13 @@ async def init_db() -> None:
                 sync_conn.execute(
                     text("ALTER TABLE change_sets ADD COLUMN affected_artifacts JSON")
                 )
+            if "apply_status" not in cols:
+                sync_conn.execute(
+                    text(
+                        "ALTER TABLE change_sets ADD COLUMN apply_status VARCHAR(20)"
+                        " NOT NULL DEFAULT 'idle'"
+                    )
+                )
 
             # Create subscriptions and notifications tables if they do not exist yet
             if "subscriptions" not in tables:

@@ -26,6 +26,7 @@ class ChangeSetORM(Base):
     target_environment: Mapped[str] = mapped_column(
         String(20), nullable=False, default="sandbox"
     )
+    apply_status: Mapped[str] = mapped_column(String(20), nullable=False, default="idle")
     promoted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,

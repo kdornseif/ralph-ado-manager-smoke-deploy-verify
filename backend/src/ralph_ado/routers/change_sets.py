@@ -16,6 +16,7 @@ from ralph_ado.models.notification import NotificationORM
 from ralph_ado.models.subscription import SubscriptionORM
 from ralph_ado.schemas.change_set import (
     AffectedArtifactsUpdate,
+    ApplyStatus,
     ChangeSetCreate,
     ChangeSetEntryPoint,
     ChangeSetRead,
@@ -538,6 +539,9 @@ async def terraform_apply(
             var_file = str(Path(tmp_dir) / "changeset.tfvars")
             Path(var_file).write_text(tfvars_content, encoding="utf-8")
 
+        row.apply_status = ApplyStatus.running.value
+        await session.flush()
+
         runner = get_terraform_runner()
         result = await runner.run_apply(var_file_path=var_file)
 
@@ -550,6 +554,9 @@ async def terraform_apply(
 
         if result.success:
             row.status = ChangeSetStatus.applied.value
+            row.apply_status = ApplyStatus.succeeded.value
+        else:
+            row.apply_status = ApplyStatus.failed.value
 
         row.change_payload = payload
         await session.flush()
@@ -562,6 +569,8 @@ async def terraform_apply(
         )
 
     except TerraformNotAvailableError as exc:
+        row.apply_status = ApplyStatus.failed.value
+        await session.flush()
         return TerraformApplyResponse(
             success=False,
             apply_output="",

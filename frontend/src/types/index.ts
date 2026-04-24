@@ -6,6 +6,8 @@ export type ChangeSetStatus =
   | "rejected"
   | "promoted";
 
+export type ApplyStatus = "idle" | "running" | "succeeded" | "failed";
+
 export type ChangeSetEntryPoint = "pr" | "prompt";
 
 export type TargetEnvironment = "sandbox" | "production";
@@ -37,6 +39,7 @@ export interface ChangeSet {
   change_payload: Record<string, unknown> | null;
   affected_artifacts: string[] | null;
   status: ChangeSetStatus;
+  apply_status: ApplyStatus;
   iac_pr_url?: string | null;
   target_environment: TargetEnvironment;
   promoted_at?: string | null;
