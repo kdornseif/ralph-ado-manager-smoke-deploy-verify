@@ -874,9 +874,9 @@
       "title": "React error boundary component",
       "description": "Implement a React ErrorBoundary class component in frontend/src/components/ErrorBoundary.tsx that wraps the application router. On uncaught render errors it must display a user-readable fallback UI, log the error with a structured payload (component stack, message, timestamp) for telemetry consumption, and offer a reset/retry mechanism.",
       "status": "inProgress",
-      "devIterations": 0,
+      "devIterations": 1,
       "createdAt": "2026-04-24T13:09:32.646Z",
-      "updatedAt": "2026-04-24T15:07:45.913Z"
+      "updatedAt": "2026-04-24T15:18:35.189Z"
     },
     {
       "id": 92,
@@ -907,7 +907,7 @@
     }
   ],
   "currentTaskNum": 91,
-  "totalLLMCalls": 238,
+  "totalLLMCalls": 240,
   "maxLLMCalls": 500,
   "nextTask": {
     "taskId": 91,
@@ -916,8 +916,8 @@
   },
   "feedback": {
     "taskId": 91,
-    "content": "",
-    "updatedAt": "2026-04-24T15:07:45.915Z"
+    "content": "Reviewing the repository files to locate ErrorBoundary, its tests, and the main wiring before running tests and linters. Running file views for relevant frontend paths and package.json. I'll call report_intent with \"Reviewing task\" alongside file reads.\n\n# Feedback\nThe ErrorBoundary implementation is correct and well-tested:\n\n- frontend/src/components/ErrorBoundary.tsx: default-exported class, correct state shape, getDerivedStateFromError, componentDidCatch logs structured payload (message, componentStack, timestamp), fallback UI with \"Something went wrong\", \"Try again\" reset, optional fallback prop.\n- frontend/src/main.tsx wraps <App /> with <ErrorBoundary>.\n- Tests at frontend/src/__tests__/ErrorBoundary.test.tsx exist and cover the four behaviors; vitest run shows all tests passing.\n- npm run lint exited 0.\n\nRemaining problem preventing full acceptance\n- npm run build fails with a TypeScript error in vite.config.ts:\n\n```\nvite.config.ts:16:3 - error TS2769: No overload matches this call.\nObject literal may only specify known properties, and 'test' does not exist in type 'UserConfigExport'.\n```\n\nThis blocks Acceptance Criterion #1 (project/typecheck must compile without TypeScript errors). Likely causes/solutions:\n- The Vitest `test` config is placed on the Vite config and the config's TS type doesn't accept it. Move Vitest options to a separate vitest.config.ts, or import/use defineConfig from 'vitest/config' (or widen/cast the type) so the `test` property is allowed.\n\nNext steps to finish the task\n1. Fix vite.config.ts types or relocate the `test` settings to vitest.config.ts.\n2. Re-run: cd frontend && npm run build && npm run lint && npm run test.\n3. Once build succeeds, the task meets all acceptance criteria.\n\nUntil the TypeScript build error is resolved, the task cannot be marked verified.\n\nPreparing to read the Vite config to locate the misplaced `test` section so it can be moved into a new Vitest configuration file; using report_intent alongside a file view.\n\n",
+    "updatedAt": "2026-04-24T15:18:35.188Z"
   },
-  "lastUpdated": "2026-04-24T15:07:45.915Z"
+  "lastUpdated": "2026-04-24T15:18:35.189Z"
 }
