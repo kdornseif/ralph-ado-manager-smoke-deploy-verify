@@ -50,13 +50,20 @@ class TerraformRunner:
     def __init__(self, working_dir: str) -> None:
         self.working_dir = working_dir
 
-    async def run_plan(self, var_file_path: str | None = None) -> TerraformPlanResult:
+    async def run_plan(
+        self,
+        var_file_path: str | None = None,
+        targets: list[str] | None = None,
+    ) -> TerraformPlanResult:
         """Run ``terraform init`` then ``terraform plan`` and return the result.
 
         Parameters
         ----------
         var_file_path:
             Optional path to a ``.tfvars`` file passed via ``-var-file``.
+        targets:
+            Optional list of resource addresses to scope the plan to.  Each
+            address is appended as a ``-target=<addr>`` flag.
 
         Returns
         -------
@@ -81,6 +88,8 @@ class TerraformRunner:
             )
 
         plan_args = ["terraform", "plan", "-input=false", "-no-color", "-detailed-exitcode"]
+        for addr in targets or []:
+            plan_args.append(f"-target={addr}")
         if var_file_path:
             plan_args.append(f"-var-file={var_file_path}")
 
@@ -104,7 +113,11 @@ class TerraformRunner:
             has_changes=has_changes,
         )
 
-    async def run_plan_json(self, var_file_path: str | None = None) -> TerraformPlanResult:
+    async def run_plan_json(
+        self,
+        var_file_path: str | None = None,
+        targets: list[str] | None = None,
+    ) -> TerraformPlanResult:
         """Run ``terraform init`` then ``terraform plan -json`` and return the result.
 
         Identical to ``run_plan`` but passes ``-json`` so the stdout contains
@@ -136,6 +149,8 @@ class TerraformRunner:
         plan_args = [
             "terraform", "plan", "-input=false", "-no-color", "-detailed-exitcode", "-json",
         ]
+        for addr in targets or []:
+            plan_args.append(f"-target={addr}")
         if var_file_path:
             plan_args.append(f"-var-file={var_file_path}")
 
@@ -159,6 +174,7 @@ class TerraformRunner:
         self,
         var_file_path: str | None = None,
         auto_approve: bool = True,
+        targets: list[str] | None = None,
     ) -> TerraformApplyResult:
         """Run ``terraform init`` then ``terraform apply`` and return the result.
 
@@ -170,6 +186,10 @@ class TerraformRunner:
             When ``True`` (the default), append ``-auto-approve`` so the apply
             runs non-interactively. Set to ``False`` only in contexts where a
             TTY and interactive confirmation are available.
+        targets:
+            Optional list of resource addresses to scope the apply to.  Each
+            address is appended as a ``-target=<addr>`` flag so only those
+            resources are planned and applied.
 
         Returns
         -------
@@ -195,6 +215,8 @@ class TerraformRunner:
         apply_args = ["terraform", "apply", "-input=false", "-no-color"]
         if auto_approve:
             apply_args.append("-auto-approve")
+        for addr in targets or []:
+            apply_args.append(f"-target={addr}")
         if var_file_path:
             apply_args.append(f"-var-file={var_file_path}")
 
