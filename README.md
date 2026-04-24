@@ -355,7 +355,7 @@ created on the first `terraform apply` and updated on every subsequent apply or 
 
 Backup the state file before any destructive operation using the same Docker volume pattern used elsewhere in this README:
 
-```
+```bash
 docker run --rm \
   -v $(pwd)/infra:/infra \
   -v $(pwd):/backup \
