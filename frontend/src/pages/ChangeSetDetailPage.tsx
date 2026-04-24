@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { applyChangeSet, getChangeSet, getInterestedParties, getTerraformPlan, patchAffectedArtifacts, promoteChangeSet, runTerraformApply, runTerraformDrift, runTerraformImport, updateChangeSetStatus } from "../api/changeSets";
+import ApplyLogDrawer from "../components/ApplyLogDrawer";
 import StatusBadge from "../components/StatusBadge";
 import type { ChangeSet, ChangeSetStatus, TerraformApplyResult, TerraformDriftResult, TerraformImportResult, TerraformPlanResult } from "../types";
 
@@ -29,6 +30,7 @@ export default function ChangeSetDetailPage() {
   const [artifactsUpdating, setArtifactsUpdating] = useState(false);
   const [artifactsError, setArtifactsError] = useState<string | null>(null);
   const [interestedParties, setInterestedParties] = useState<string[] | null>(null);
+  const [logDrawerOpen, setLogDrawerOpen] = useState(false);
 
   function fetchDetail() {
     if (!id) return;
@@ -361,6 +363,14 @@ export default function ChangeSetDetailPage() {
                 No actions available for status: <strong>{changeSet.status}</strong>
               </p>
             )}
+            {changeSet.apply_status !== "idle" && (
+              <button
+                onClick={() => setLogDrawerOpen(true)}
+                style={{ ...btnBase, background: "#333", color: "#d4d4d4", border: "1px solid #555" }}
+              >
+                View Apply Log
+              </button>
+            )}
           </div>
 
           {actionError && (
@@ -634,6 +644,13 @@ export default function ChangeSetDetailPage() {
               )}
             </section>
           )}
+
+          <ApplyLogDrawer
+            changeSetId={changeSet.id}
+            applyStatus={changeSet.apply_status}
+            open={logDrawerOpen}
+            onClose={() => setLogDrawerOpen(false)}
+          />
         </>
       )}
     </div>

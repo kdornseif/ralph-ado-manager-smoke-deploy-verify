@@ -1,4 +1,4 @@
-import type { ChangeSet, ChangeSetCreate, TerraformApplyResult, TerraformDriftResult, TerraformImportResult, TerraformPlanResult } from "../types";
+import type { ApplyLogResponse, ChangeSet, ChangeSetCreate, TerraformApplyResult, TerraformDriftResult, TerraformImportResult, TerraformPlanResult } from "../types";
 import { API_BASE } from "./config";
 
 async function handleResponse<T>(res: Response): Promise<T> {
@@ -133,4 +133,9 @@ export async function runTerraformImport(id: string): Promise<TerraformImportRes
     headers: { "Content-Type": "application/json" },
   });
   return handleResponse<TerraformImportResult>(res);
+}
+
+export async function getApplyLog(id: string): Promise<ApplyLogResponse> {
+  const res = await fetch(`${API_BASE}/change-sets/${id}/apply-log`);
+  return handleResponse<ApplyLogResponse>(res);
 }

@@ -110,3 +110,11 @@ export interface Notification {
   new_status: string | null;
   created_at: string;
 }
+
+export interface ApplyLogResponse {
+  change_set_id: string;
+  apply_status: ApplyStatus;
+  stdout: string;
+  stderr: string;
+  combined_log: string;
+}
