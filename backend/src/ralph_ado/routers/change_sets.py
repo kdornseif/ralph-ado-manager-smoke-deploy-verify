@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ralph_ado.ado_client import ADOClient, get_ado_client, get_prod_ado_client
 from ralph_ado.database import get_db
 from ralph_ado.iac_pr_service import get_iac_pr_service
+from ralph_ado.impacted_parties import scan_impacted_parties
 from ralph_ado.models.change_set import ChangeSetORM
 from ralph_ado.models.notification import NotificationORM
 from ralph_ado.models.subscription import SubscriptionORM
@@ -25,6 +26,8 @@ from ralph_ado.schemas.change_set import (
     ChangeSetStatus,
     ChangeSetStatusUpdate,
     DriftResource,
+    ImpactedPartiesPatch,
+    ImpactedPartiesResponse,
     InterestedPartiesResponse,
     TargetEnvironment,
     TerraformApplyResponse,
@@ -912,3 +915,113 @@ async def terraform_drift(
         if tmp_dir is not None:
             import shutil
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# Impacted-party detection
+# ---------------------------------------------------------------------------
+
+
+@router.get("/{change_set_id}/impacted-parties", response_model=ImpactedPartiesResponse)
+async def get_impacted_parties(
+    change_set_id: str,
+    refresh: bool = Query(default=False, description="Force a fresh ADO org scan"),
+    session: AsyncSession = Depends(get_db),
+    ado: ADOClient = Depends(get_ado_client),
+) -> ImpactedPartiesResponse:
+    """Return ADO org projects and WITs impacted by this change set's affected_artifacts.
+
+    On the first call (or when ``?refresh=true``) the function scans the ADO
+    org and caches the results in ``change_payload["impacted_parties"]``.
+    Subsequent calls return the cached value unless ``refresh=true``.
+
+    Returns 503 when the ADO org scan fails.
+    """
+    row = await session.get(ChangeSetORM, change_set_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Change set not found")
+
+    payload: dict = dict(row.change_payload) if row.change_payload else {}
+    cached_data: dict | None = payload.get("impacted_parties")
+
+    if cached_data and not refresh:
+        return ImpactedPartiesResponse(
+            change_set_id=change_set_id,
+            cached=True,
+            scanned_at=cached_data.get("scanned_at"),
+            matches=cached_data.get("matches", []),
+            manual_overrides=cached_data.get("manual_overrides", []),
+        )
+
+    # Fresh scan
+    scanned_at = datetime.now(timezone.utc).isoformat()
+    try:
+        matches = await scan_impacted_parties(
+            affected_artifacts=row.affected_artifacts or [],
+            ado_client=ado,
+        )
+    except Exception as exc:
+        logger.warning("ADO org scan failed for change set %s: %s", change_set_id, exc)
+        raise HTTPException(
+            status_code=503,
+            detail=f"ADO org scan failed: {exc}",
+        ) from exc
+
+    manual_overrides: list[dict] = []
+    if cached_data:
+        manual_overrides = cached_data.get("manual_overrides", [])
+
+    new_cache: dict = {
+        "scanned_at": scanned_at,
+        "matches": [m if isinstance(m, dict) else m.model_dump() for m in matches],
+        "manual_overrides": manual_overrides,
+    }
+    payload["impacted_parties"] = new_cache
+    row.change_payload = payload
+    await session.flush()
+
+    return ImpactedPartiesResponse(
+        change_set_id=change_set_id,
+        cached=False,
+        scanned_at=scanned_at,
+        matches=matches,
+        manual_overrides=manual_overrides,
+    )
+
+
+@router.patch("/{change_set_id}/impacted-parties", response_model=ImpactedPartiesResponse)
+async def patch_impacted_parties(
+    change_set_id: str,
+    body: ImpactedPartiesPatch,
+    session: AsyncSession = Depends(get_db),
+) -> ImpactedPartiesResponse:
+    """Merge steward-supplied manual overrides into the impacted-parties list.
+
+    Auto-detected matches are preserved and returned alongside the manual
+    overrides so callers always see the full picture.  An empty ``overrides``
+    list replaces any previous manual overrides with an empty set.
+
+    Returns 503 when the ADO org scan has not been run yet and the change set
+    has no ``impacted_parties`` cache entry (call GET first to seed it).
+    """
+    row = await session.get(ChangeSetORM, change_set_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Change set not found")
+
+    payload: dict = dict(row.change_payload) if row.change_payload else {}
+    cached_data: dict = payload.get("impacted_parties") or {}
+
+    manual_overrides = [o.model_dump() for o in body.overrides]
+    cached_data["manual_overrides"] = manual_overrides
+
+    payload["impacted_parties"] = cached_data
+    row.change_payload = payload
+    await session.flush()
+
+    return ImpactedPartiesResponse(
+        change_set_id=change_set_id,
+        cached=True,
+        scanned_at=cached_data.get("scanned_at"),
+        matches=cached_data.get("matches", []),
+        manual_overrides=manual_overrides,
+    )

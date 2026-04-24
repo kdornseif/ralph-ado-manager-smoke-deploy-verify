@@ -121,3 +121,28 @@ class ApplyLogResponse(BaseModel):
     stdout: str
     stderr: str
     combined_log: str
+
+
+# ---------------------------------------------------------------------------
+# Impacted-party detection schemas
+# ---------------------------------------------------------------------------
+
+
+class ImpactedPartyMatch(BaseModel):
+    project: str
+    team: str | None = None
+    artifact_type: str
+    artifact_name: str
+    evidence: str
+
+
+class ImpactedPartiesResponse(BaseModel):
+    change_set_id: str
+    cached: bool
+    scanned_at: str | None = None
+    matches: list[ImpactedPartyMatch]
+    manual_overrides: list[ImpactedPartyMatch] = []
+
+
+class ImpactedPartiesPatch(BaseModel):
+    overrides: list[ImpactedPartyMatch]
