@@ -118,3 +118,12 @@ export interface ApplyLogResponse {
   stderr: string;
   combined_log: string;
 }
+
+export interface TerraformOutputResponse {
+  change_set_id: string;
+  success: boolean;
+  output: Record<string, unknown> | null;
+  stderr: string;
+}
+
+export type TerraformOutputJsonResult = Record<string, unknown> | null;

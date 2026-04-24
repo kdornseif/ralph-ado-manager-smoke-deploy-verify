@@ -1,4 +1,4 @@
-import type { ApplyLogResponse, ChangeSet, ChangeSetCreate, TerraformApplyResult, TerraformDriftResult, TerraformImportResult, TerraformPlanResult } from "../types";
+import type { ApplyLogResponse, ChangeSet, ChangeSetCreate, TerraformApplyResult, TerraformDriftResult, TerraformImportResult, TerraformOutputResponse, TerraformPlanResult } from "../types";
 import { API_BASE } from "./config";
 
 async function handleResponse<T>(res: Response): Promise<T> {
@@ -138,4 +138,15 @@ export async function runTerraformImport(id: string): Promise<TerraformImportRes
 export async function getApplyLog(id: string): Promise<ApplyLogResponse> {
   const res = await fetch(`${API_BASE}/change-sets/${id}/apply-log`);
   return handleResponse<ApplyLogResponse>(res);
+}
+
+export async function getTerraformOutput(id: string): Promise<TerraformOutputResponse> {
+  const res = await fetch(`${API_BASE}/change-sets/${id}/terraform-output`);
+  return handleResponse<TerraformOutputResponse>(res);
+}
+
+export async function getTerraformOutputJson(id: string): Promise<Record<string, unknown> | null> {
+  const res = await fetch(`${API_BASE}/change-sets/${id}/terraform-output`);
+  const data = await handleResponse<TerraformOutputResponse>(res);
+  return data.output ?? null;
 }
