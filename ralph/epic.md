@@ -6,7 +6,7 @@ This epic defines the next sprint: make the production deployment demonstrably r
 
 Why this next
 
-The prior epic delivered the End-to-End IaC Promotion and Terraform Apply Hardening work: apply_status, apply-log and output-json endpoints, -target flag support, frontend log drawer, status badge, CI terraform validate step, and README Terraform Operations. With apply reliability in place, the next highest-value gaps are:
+The prior epic delivered the End-to-End IaC Promotion and Terraform Apply Hardening work: apply-log and output-json endpoints, -target flag support, frontend log drawer, status badge, CI terraform validate step, and README Terraform Operations. Note: the apply_status field implementation exists in code but remains pending final pytest verification and is currently marked "blocked" in ralph/task-status.json. With apply reliability largely in place, the next highest-value gaps are:
 
 - Verifying production images, compose stack and structured logging end-to-end so teams can deploy outside dev.sh with confidence (unblocks tasks 88, 89, 92 which are implemented but unverified).
 - Bootstrapping Terraform state from existing ADO resources (terraform import workflow) so infra state reflects production reality (requirements 5.2 extension).
@@ -66,7 +66,7 @@ This epic is scoped to a single planning cycle and can be decomposed into ~8–1
 Which previous work this unblocks or completes
 
 - Verifies and closes blocked tasks 88, 89, and 92 (production Docker hardening and structured logging) by providing smoke-tests and docs.
-- Complements the apply-hardening work already delivered (apply_status, apply-log, -target support) by making production deploys and promotion flows verifiable and discoverable.
+- Complements the apply-hardening work already delivered (apply-log, output-json, -target support); the apply_status field exists in code but remains pending final pytest verification. This epic makes production deploys and promotion flows verifiable and discoverable.
 
 Deliverables
 
