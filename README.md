@@ -401,10 +401,80 @@ Notes:
   - The SQLite database is persisted in the named volume `ralph_data` mounted into /app inside the backend container.
   - On first run a fresh named volume may be owned by root; the `migrate` service performs a chown to ensure the non-root runtime user can write the DB file.
 
+Container restart policy:
+
+- `backend` and `frontend` use `restart: unless-stopped`. The container restarts automatically
+  after a crash or after a host reboot, but NOT after an explicit `docker compose stop` or
+  `docker compose down`. This means a crashed backend recovers without operator intervention.
+- `migrate` uses `restart: "no"` because it is a one-shot initialisation service; it must not
+  loop if it exits non-zero.
+
 Operations:
 
-- To inspect logs: docker compose logs backend or docker logs <container>
-- To remove the stack and volume: docker compose down -v
+- To inspect logs: `docker compose logs backend` or `docker logs <container>`
+- To follow logs in real time: `docker compose logs -f backend`
+- To remove the stack and volume: `docker compose down -v`
 
-Please run the verification steps locally (build, migrate, up, curl /health and frontend port). If you want CI to validate these steps, add a GitHub Actions job that uses Docker and docker-compose to run the smoke tests.
+Migration and rollback guidance:
+
+- **Normal migration (idempotent):** `docker compose run --rm migrate` creates or updates the
+  SQLite schema. It is safe to re-run on an existing database; no data is lost.
+- **Upgrading to a new image:** back up the volume first (see below), then rebuild and re-run
+  migrate before starting the updated stack:
+  ```
+  docker compose build
+  docker compose run --rm migrate
+  docker compose up -d
+  ```
+- **Rollback:** SQLite does not support transactional DDL rollback. To revert to a previous
+  image, restore the `ralph_data` volume from a backup taken before the upgrade, then start
+  the old image.
+- **Backup (one-liner):**
+  ```
+  docker run --rm \
+    -v ralph_data:/data \
+    -v $(pwd):/backup \
+    alpine tar czf /backup/ralph_data_backup.tar.gz -C /data .
+  ```
+  The `ralph_data` named volume is the only stateful artifact that needs to be backed up;
+  it contains the SQLite database file (`ralph_ado.db`).
+
+---
+
+## CI / GitHub Actions
+
+The repository ships a CI workflow at `.github/workflows/ci.yml`. It runs on every push to any
+branch and on pull requests targeting `main`. View run results in the **Actions** tab of the
+repository.
+
+The workflow contains three jobs:
+
+| Job | What it does |
+|---|---|
+| `backend-tests` | Sets up Python 3.11, installs backend dependencies from `backend/pyproject.toml`, and runs `pytest -v --tb=short` inside `backend/`. All LLM and ADO API calls are mocked; no network access is required. |
+| `frontend-tests` | Sets up Node 20, runs `npm ci` inside `frontend/`, and runs `npm run test -- --run` (Vitest in single-run mode). |
+| `docker-smoke` | Depends on both test jobs. Builds production images with `docker compose build`, runs one-shot migrations with `docker compose run --rm migrate`, starts `backend` and `frontend` with `docker compose up -d`, then probes `http://localhost:8000/health` and `http://localhost:5173` with automatic retries. Tears down with `docker compose down -v` on exit (including failure). |
+
+To reproduce the smoke test locally:
+
+```bash
+# 1. Create a minimal .env (real credentials are not needed for a smoke test)
+cat > .env <<'ENV'
+ADO_ORG_URL=http://example.org
+ADO_PAT=placeholder
+LLM_API_KEY=placeholder
+ENV
+
+# 2. Build and migrate
+docker compose build
+docker compose run --rm migrate
+
+# 3. Start and probe
+docker compose up -d backend frontend
+curl --retry 10 --retry-delay 3 --retry-connrefused --fail http://localhost:8000/health
+curl --retry 10 --retry-delay 3 --retry-connrefused --fail -o /dev/null -w "%{http_code}" http://localhost:5173
+
+# 4. Tear down
+docker compose down -v
+```
 
