@@ -1,0 +1,28 @@
+name: Docker Compose Smoke Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Check docker compose
+        run: docker compose version
+
+      - name: Make smoke script executable
+        run: chmod +x ./scripts/smoke-test.sh
+
+      - name: Run smoke tests
+        env:
+          DATABASE_URL: sqlite+aiosqlite:///app/ralph_ado.db
+        run: ./scripts/smoke-test.sh
