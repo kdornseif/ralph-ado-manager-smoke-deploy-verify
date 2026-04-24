@@ -5,7 +5,7 @@ WORKDIR /app
 
 # Copy manifests first to maximize layer cache reuse
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci
 
 # Copy source and build
 COPY . .
