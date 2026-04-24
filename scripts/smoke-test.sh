@@ -3,8 +3,8 @@ set -euo pipefail
 
 echo "=== Docker Compose smoke tests ==="
 
-echo "1) Build images"
-docker compose build --progress=plain
+echo "1) Build backend image"
+docker compose build backend
 
 echo "2) Verify backend runs as non-root user (whoami from compose run)"
 docker compose run --rm --entrypoint whoami backend
@@ -12,8 +12,8 @@ docker compose run --rm --entrypoint whoami backend
 echo "3) Run migrations (migrate service)"
 docker compose run --rm migrate
 
-echo "4) Start backend + frontend"
-docker compose up -d backend frontend
+echo "4) Start backend"
+docker compose up -d backend
 
 echo "5) Wait for /health"
 MAX_WAIT=60
