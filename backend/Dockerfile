@@ -37,7 +37,7 @@ EXPOSE 8000
 # Override DATABASE_URL to point elsewhere if needed.
 
 HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
-    CMD python -c "import urllib.request,sys\ntry:\n    urllib.request.urlopen('http://localhost:8000/health', timeout=5)\n    sys.exit(0)\nexcept Exception:\n    sys.exit(1)"
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"
 
 USER appuser
 
