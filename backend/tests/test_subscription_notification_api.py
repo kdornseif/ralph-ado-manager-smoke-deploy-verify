@@ -254,3 +254,121 @@ async def test_no_notification_on_non_proposed_status_transition(client):
         )
     ).json()
     assert len(notifs_after_approved) == count_after_proposed
+
+
+# ---------------------------------------------------------------------------
+# Notification fan-out: impacted-party matching (task 111)
+# ---------------------------------------------------------------------------
+
+
+async def test_fan_out_impacted_party_match(client):
+    """Subscriber is notified via impacted-party project-name prefix match."""
+    await client.post(
+        "/subscriptions",
+        json={"subscriber": "alpha@example.com", "artifact_prefix": "Alpha"},
+    )
+
+    ip_payload = {
+        "impacted_parties": {
+            "matches": [{"project": "AlphaTeam", "team": None, "evidence": "name match"}],
+            "manual_overrides": [],
+        }
+    }
+    cs = (
+        await client.post(
+            "/change-sets",
+            json=_cs_payload(affected_artifacts=["Unrelated"], change_payload=ip_payload),
+        )
+    ).json()
+    await client.patch(f"/change-sets/{cs['id']}/status", json={"status": "proposed"})
+
+    notifs = (
+        await client.get("/notifications", params={"subscriber": "alpha@example.com"})
+    ).json()
+    assert len(notifs) == 1
+    assert notifs[0]["event_type"] == "impacted_party_match"
+
+
+async def test_fan_out_impacted_party_manual_override(client):
+    """Subscriber is notified when the match comes from manual_overrides rather than matches."""
+    await client.post(
+        "/subscriptions",
+        json={"subscriber": "beta@example.com", "artifact_prefix": "BetaProj"},
+    )
+
+    ip_payload = {
+        "impacted_parties": {
+            "matches": [],
+            "manual_overrides": [
+                {"project": "BetaProject", "team": None, "evidence": "manual override"}
+            ],
+        }
+    }
+    cs = (
+        await client.post(
+            "/change-sets",
+            json=_cs_payload(
+                affected_artifacts=["Unrelated"], change_payload=ip_payload
+            ),
+        )
+    ).json()
+    await client.patch(f"/change-sets/{cs['id']}/status", json={"status": "proposed"})
+
+    notifs = (
+        await client.get("/notifications", params={"subscriber": "beta@example.com"})
+    ).json()
+    assert len(notifs) == 1
+    assert notifs[0]["event_type"] == "impacted_party_match"
+
+
+async def test_fan_out_combined_artifact_and_impacted_party_no_duplicate(client):
+    """A subscriber matching BOTH artifact-prefix and impacted-party receives exactly one notification."""
+    await client.post(
+        "/subscriptions",
+        json={"subscriber": "combo@example.com", "artifact_prefix": "Custom."},
+    )
+
+    ip_payload = {
+        "impacted_parties": {
+            "matches": [{"project": "Custom.Team", "team": None, "evidence": "match"}],
+            "manual_overrides": [],
+        }
+    }
+    cs = (
+        await client.post(
+            "/change-sets",
+            json=_cs_payload(
+                affected_artifacts=["Custom.Priority"], change_payload=ip_payload
+            ),
+        )
+    ).json()
+    await client.patch(f"/change-sets/{cs['id']}/status", json={"status": "proposed"})
+
+    notifs = (
+        await client.get("/notifications", params={"subscriber": "combo@example.com"})
+    ).json()
+    assert len(notifs) == 1
+
+
+async def test_fan_out_no_impacted_parties_key(client):
+    """Fan-out degrades gracefully when change_payload has no impacted_parties key."""
+    await client.post(
+        "/subscriptions",
+        json={"subscriber": "watcher2@example.com", "artifact_prefix": "Custom."},
+    )
+
+    cs = (
+        await client.post(
+            "/change-sets",
+            json=_cs_payload(affected_artifacts=[], change_payload={}),
+        )
+    ).json()
+    resp = await client.patch(
+        f"/change-sets/{cs['id']}/status", json={"status": "proposed"}
+    )
+    assert resp.status_code == 200
+
+    notifs = (
+        await client.get("/notifications", params={"subscriber": "watcher2@example.com"})
+    ).json()
+    assert notifs == []

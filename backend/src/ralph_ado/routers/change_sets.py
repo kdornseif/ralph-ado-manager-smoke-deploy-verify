@@ -159,28 +159,67 @@ async def _fan_out_notifications(
     old_status: str,
     new_status: str,
 ) -> None:
-    """Insert one NotificationORM row per subscriber matching this change set."""
-    artifacts: list[str] = change_set.affected_artifacts or []
-    if not artifacts:
-        return
+    """Insert one NotificationORM row per subscriber matching this change set.
 
+    Two matching passes share a single ``notified`` set to prevent duplicate
+    notifications in the same fan-out call:
+
+    1. Artifact-prefix pass: subscriber's ``artifact_prefix`` is a prefix of
+       any entry in ``affected_artifacts``.  Emits ``event_type="status_changed"``.
+    2. Impacted-party pass: subscriber's ``artifact_prefix`` is a prefix of
+       any project/process name in ``change_payload["impacted_parties"]``
+       (``matches`` + ``manual_overrides``).  Emits
+       ``event_type="impacted_party_match"``.
+    """
+    artifacts: list[str] = change_set.affected_artifacts or []
     artifacts_lower = [a.lower() for a in artifacts]
 
     result = await session.execute(select(SubscriptionORM))
     subscriptions: list[SubscriptionORM] = list(result.scalars().all())
 
     notified: set[str] = set()
-    for sub in subscriptions:
-        prefix_lower = sub.artifact_prefix.lower()
-        if any(art.startswith(prefix_lower) for art in artifacts_lower):
-            if sub.subscriber not in notified:
+
+    # -- Pass 1: artifact-prefix matching --
+    if artifacts_lower:
+        for sub in subscriptions:
+            prefix_lower = sub.artifact_prefix.lower()
+            if any(art.startswith(prefix_lower) for art in artifacts_lower):
+                if sub.subscriber not in notified:
+                    notified.add(sub.subscriber)
+                    session.add(
+                        NotificationORM(
+                            subscriber=sub.subscriber,
+                            change_set_id=change_set.id,
+                            change_set_title=change_set.title,
+                            event_type="status_changed",
+                            old_status=old_status,
+                            new_status=new_status,
+                        )
+                    )
+
+    # -- Pass 2: impacted-party matching --
+    payload: dict = change_set.change_payload or {}
+    ip_data: dict = payload.get("impacted_parties") or {}
+    ip_entries: list[dict] = list(ip_data.get("matches") or []) + list(
+        ip_data.get("manual_overrides") or []
+    )
+    project_names_lower: list[str] = [
+        e["project"].lower() for e in ip_entries if isinstance(e, dict) and e.get("project")
+    ]
+
+    if project_names_lower:
+        for sub in subscriptions:
+            if sub.subscriber in notified:
+                continue
+            prefix_lower = sub.artifact_prefix.lower()
+            if any(name.startswith(prefix_lower) for name in project_names_lower):
                 notified.add(sub.subscriber)
                 session.add(
                     NotificationORM(
                         subscriber=sub.subscriber,
                         change_set_id=change_set.id,
                         change_set_title=change_set.title,
-                        event_type="status_changed",
+                        event_type="impacted_party_match",
                         old_status=old_status,
                         new_status=new_status,
                     )
