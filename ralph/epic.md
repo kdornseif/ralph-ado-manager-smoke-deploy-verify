@@ -1,13 +1,13 @@
-# Next Epic: Production Deployment and CI Readiness
+# Next Epic: End-to-End IaC Promotion and Terraform Apply Hardening
 
-Make ADO Manager operable by platform teams: produce production container images for backend and frontend, add a CI workflow that builds and verifies those images on every push, and harden runtime behaviour so operators can deploy and run the service without developer hand-holding.
+Close the last gap in the governed promotion flow (requirements.md sections 5.2 and 5.4): make the Terraform apply path fully operational so an approved Config Change Set can be promoted all the way to production ADO configuration without manual CLI steps. Harden state management, add apply-log visibility in the UI, and document the rollback procedure so platform teams can operate the pipeline safely.
 
-Backend: provide a production-grade multi-stage Dockerfile for the FastAPI service, ensure environment-driven configuration and graceful startup/shutdown with structured JSON logs and consistent JSON error responses, and add an image build step to CI that validates the container boots and applies migrations.
+Backend: ensure the terraform-apply endpoint writes a durable apply log (stdout + stderr) back to the change set payload and exposes it via a dedicated GET endpoint; add a terraform output-json endpoint so callers can inspect post-apply resource state; add a polling-friendly apply-status field (idle, running, succeeded, failed) to the change set so the UI can reflect in-progress operations; and extend the TerraformRunner to support -target flags so operators can scope applies to a single resource.
 
-Frontend: produce a Dockerfile and nginx-based production image for the Vite app with a small entrypoint that injects VITE_API_BASE_URL at runtime, and add a React error boundary to surface recoverable UI failures with telemetry-friendly error payloads.
+Frontend: add an apply-log drawer to the change set detail view that streams or polls the backend for apply output and renders it in a fixed-width log panel; add a status badge (idle / running / succeeded / failed) next to the Terraform Apply button that updates without a full page reload; and surface the terraform output-json result in a collapsible JSON viewer below the log.
 
-Tests: add a CI job that runs backend pytest and frontend npm tests, build the production images and run a lightweight docker-compose smoke test that verifies the frontend can reach the backend, and fail the pipeline on regressions.
+Tests: add backend pytest tests for the apply-log GET endpoint, the output-json endpoint, and the -target flag path; add Vitest tests for the apply-log drawer, the status badge state machine, and the JSON output viewer; and extend the docker-compose smoke test in CI to run a terraform validate step against the infra/ directory (using a stub azuredevops provider) to catch provider schema regressions early.
 
-Documentation: update README.md with a docker-compose quickstart, document the runtime env injection and CI workflow, and add an operations note describing log access, container restart policy, and safe migration/rollback guidance.
+Documentation: add a Terraform Operations section to README.md covering state file location and backup, how to run terraform import to bring existing ADO resources under management, the rollback procedure (terraform apply from the previous plan or state restore), and guidance on scoped applies using -target; update the docker-compose quickstart to include the INFRA_DIR and IAC_BASE_BRANCH environment variables.
 
-This epic advances requirements.md sections 5.2 and 5.4 while addressing the operational concerns in section 4.2.
+This epic advances requirements.md sections 5.2 (IaC-backed production configuration) and 5.4 (governed promotion flow) and builds directly on the production container images and CI pipeline delivered in the previous epic.
