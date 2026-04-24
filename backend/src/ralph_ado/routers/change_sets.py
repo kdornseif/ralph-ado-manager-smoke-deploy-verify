@@ -1,3 +1,4 @@
+import json
 import logging
 import tempfile
 from datetime import datetime, timezone
@@ -29,6 +30,7 @@ from ralph_ado.schemas.change_set import (
     TerraformApplyResponse,
     TerraformDriftResponse,
     TerraformImportResponse,
+    TerraformOutputResponse,
     TerraformPlanResponse,
 )
 from ralph_ado.terraform_runner import TerraformNotAvailableError, get_terraform_runner
@@ -643,6 +645,66 @@ async def get_apply_log(
         stdout=stdout,
         stderr=stderr,
         combined_log=combined_log,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Terraform output-json (live read of current Terraform state)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/{change_set_id}/terraform-output", response_model=TerraformOutputResponse)
+async def get_terraform_output(
+    change_set_id: str,
+    session: AsyncSession = Depends(get_db),
+) -> TerraformOutputResponse:
+    """Return the current Terraform state as parsed JSON for a change set.
+
+    Calls ``terraform show -json`` against the infra/ directory and returns the
+    parsed JSON object so callers can inspect post-apply resource state.  This
+    endpoint is read-only and does not modify the change set or the database.
+
+    Returns ``success=False`` and ``output=None`` when the terraform binary is
+    not available or when the command output cannot be parsed as JSON.
+    """
+    row = await session.get(ChangeSetORM, change_set_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Change set not found")
+
+    try:
+        runner = get_terraform_runner()
+        success, stdout, stderr = await runner.run_show_json()
+    except TerraformNotAvailableError as exc:
+        return TerraformOutputResponse(
+            change_set_id=change_set_id,
+            success=False,
+            output=None,
+            stderr=str(exc),
+        )
+
+    if not success:
+        return TerraformOutputResponse(
+            change_set_id=change_set_id,
+            success=False,
+            output=None,
+            stderr=stderr,
+        )
+
+    try:
+        parsed: dict = json.loads(stdout)
+    except json.JSONDecodeError:
+        return TerraformOutputResponse(
+            change_set_id=change_set_id,
+            success=False,
+            output=None,
+            stderr=stderr,
+        )
+
+    return TerraformOutputResponse(
+        change_set_id=change_set_id,
+        success=True,
+        output=parsed,
+        stderr=stderr,
     )
 
 

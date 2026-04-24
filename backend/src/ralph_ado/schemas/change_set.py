@@ -104,6 +104,13 @@ class TerraformDriftResponse(BaseModel):
     error: str | None = None
 
 
+class TerraformOutputResponse(BaseModel):
+    change_set_id: str
+    success: bool
+    output: dict | None = None
+    stderr: str
+
+
 class InterestedPartiesResponse(BaseModel):
     subscribers: list[str]
 
