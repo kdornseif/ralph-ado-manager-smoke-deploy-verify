@@ -1,0 +1,32 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*.pyo
+.ruff_cache/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Development databases -- mount a volume at runtime instead
+*.db
+*.db-shm
+*.db-wal
+
+# Environment files with secrets
+.env
+.env.*
+!.env.example
+
+# Test artifacts
+tests/
+htmlcov/
+.coverage
+coverage.xml
+
+# Editor / OS metadata
+.DS_Store
+*.swp
+*.swo

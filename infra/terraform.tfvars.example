@@ -1,0 +1,17 @@
+# Copy this file to terraform.tfvars and fill in real values.
+# Do NOT commit terraform.tfvars -- it contains secrets.
+
+# Full URL of your Azure DevOps organization.
+# Example: https://dev.azure.com/my-org
+ado_org_url = "https://dev.azure.com/YOUR_ORG"
+
+# Personal Access Token.
+# Required scopes: vso.process_manage (Process - Read & Manage), vso.project (Project - Read)
+ado_personal_access_token = "YOUR_PAT_HERE"
+
+# Name of an existing project inside the organization.
+ado_project_name = "YOUR_PROJECT_NAME"
+
+# Name of the base process template the project uses (default: "Agile").
+# Other built-in options: "Scrum", "CMMI"
+process_template_name = "Agile"
