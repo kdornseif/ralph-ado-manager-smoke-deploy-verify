@@ -1,17 +1,73 @@
-# Next Epic: Production Stack Verification and Impacted-Party Auto-Detection
+# Epic: Production Verification, Catalog Search, and Impacted-Party Detection
 
-The previous epic completed the IaC apply hardening path (apply_status, apply-log, output-json, -target, CI validate, README Terraform Operations). This epic closes the remaining two open fronts from requirements.md:
+Summary
 
-1. **Production readiness** (requirements.md sections 5.2 and 5.4): the production Docker images, structured JSON logging, and docker-compose stack are all coded but have never been verified end-to-end. Teams need a documented, smoke-tested path to deploy ADO Manager outside of the dev.sh hot-reload environment.
+This epic defines the next sprint: make the production deployment demonstrably reliable, close the remaining production hardening verification gaps, and substantially improve change-catalog discoverability and automated impact analysis. It advances requirements.md sections 4.3 (catalog discoverability), 4.4 (impacted-party detection), 5.2 (IaC-backed production configuration), and 5.4 (governed promotion flow).
 
-2. **Impacted-party auto-detection** (requirements.md section 4.4): when a Config Change Set affects known artifacts (fields, work item types), the system should identify which ADO projects and teams reference those artifacts so approvers have richer context and subscribers can be notified without manual enumeration.
+Why this next
 
-Backend: add a GET /change-sets/{id}/impacted-parties endpoint that reads the change set's affected_artifacts list, queries the ADO REST API for every project in the org, and returns a structured list of projects and teams whose work item types or fields reference any of the listed artifacts; cache the ADO query result in change_payload["impacted_parties"] so repeated calls are cheap; add a PATCH /change-sets/{id}/impacted-parties endpoint so stewards can override or augment the auto-detected list; extend the notification fan-out logic to also notify subscribers whose artifact prefix matches any impacted-party artifact, not just direct subscribers; add a docker-compose health-check integration test (using subprocess + httpx against the built images) that starts the production stack, waits for the backend /health endpoint, creates a change set via the API, and tears down the stack.
+The prior epic delivered the End-to-End IaC Promotion and Terraform Apply Hardening work: apply_status, apply-log and output-json endpoints, -target flag support, frontend log drawer, status badge, CI terraform validate step, and README Terraform Operations. With apply reliability in place, the next highest-value gaps are:
 
-Frontend: add an "Impacted Parties" section to the change set detail view that calls the /impacted-parties endpoint on load and renders a collapsible list of ADO project names and team names; show a "Detecting..." spinner while the request is in-flight and a "No impacted parties detected" empty state when the list is empty; add a manual-override text area (comma-separated team names) backed by the PATCH endpoint; update the Notifications page to show which artifact subscription triggered each notification.
+- Verifying production images, compose stack and structured logging end-to-end so teams can deploy outside dev.sh with confidence (unblocks tasks 88, 89, 92 which are implemented but unverified).
+- Bootstrapping Terraform state from existing ADO resources (terraform import workflow) so infra state reflects production reality (requirements 5.2 extension).
+- Improving change-catalog discoverability with full-text and semantic search so AI-driven reuse and planning can locate prior changes (requirements 4.3).
+- Adding automated impacted-party detection so reviewers and approvers see which projects/teams a change set will affect (requirements 4.4).
 
-Tests: add backend pytest tests for the impacted-parties GET and PATCH endpoints (mock the ADO client's project/team query methods); add a pytest test verifying the extended notification fan-out fires for impacted-party artifact matches; add Vitest tests for the Impacted Parties section (loading, empty-state, override submit); add a CI job that builds both Docker images and runs docker compose up --abort-on-container-exit against a minimal .env to smoke-test the production stack.
+Goals and acceptance
 
-Documentation: add a "Production Deployment" section to README.md covering image build commands, required environment variables, volume mounts for the SQLite data file, TLS termination guidance (reverse proxy), and a basic health-check / liveness probe example; add an "Impacted Parties" subsection to the existing Notifications section explaining how auto-detection works, its ADO API rate-limit implications, and how stewards can override the results.
+- A reproducible, documented production smoke-test that builds images, runs the production docker-compose stack, confirms /health, exercises a sample change-set, and tears down cleanly.
+- A GET /change-sets/{id}/impacted-parties endpoint (and PATCH override) that returns projects and teams referencing a change set's affected artifacts; results cached in change_payload["impacted_parties"] and surfaced in the frontend.
+- A documented terraform-import playbook and backend support for idempotent state bootstrapping of existing ADO artifacts.
+- An improved change catalog API supporting full-text search and a lightweight semantic-search index (embeddings or tokenized surface) to power discovery and reuse.
+- Tests and CI jobs that build images and run smoke-tests; unit and integration tests for impacted-party detection and catalog search.
 
-This epic advances requirements.md sections 4.4 (impacted-party detection), 5.2 (IaC-backed production configuration), 5.3 (change catalog discoverability), and 5.4 (governed promotion flow), and builds directly on the apply hardening, subscription/notification system, and production Docker artifacts delivered in the previous two epics.
+Backend work (implementation detail)
+
+- Add endpoints:
+  - GET /change-sets/{id}/impacted-parties — reads change set affected_artifacts, scans the ADO org (projects, work item types, fields) and returns matched projects/teams with evidence (path and matching artifact).
+  - PATCH /change-sets/{id}/impacted-parties — allow stewards to set or augment the auto-detected list.
+  - POST /infra/terraform-import — helper endpoint to orchestrate terraform import operations for a provided mapping file (optional local-run mode).
+  - GET /catalog/search — new full-text/semantic search API with simple paging and filters.
+- Implement caching for ADO org scans to avoid repeated API hits; surface cache TTL and invalidation when a project metadata change is observed.
+- Extend notification fan-out so subscribers are also notified when an impacted-party match is found (prefix or evidence-based match).
+- Add a docker-compose-based smoke-test harness that builds images, starts compose, waits for /health, runs a small scripted scenario (create change-set -> call impacted-parties -> assert non-error), and tears down.
+
+Frontend work
+
+- Change-set detail view: add an "Impacted parties" panel (collapsible) that fetches and renders project and team matches plus evidence lines; provide a manual-override UI that PATCHes overrides.
+- Notifications UI: show which artifact or impacted-party match triggered the notification.
+- Catalog UI: add a search box with full-text filters and a toggle for "semantic" ranking; display snippet hits and allow opening referenced change sets.
+
+Tests and CI
+
+- Backend pytest unit tests mocking ADO queries for impacted-parties and testing PATCH overrides.
+- Integration test (CI job) that builds images and runs docker-compose smoke-tests; mark as allowed-to-fail on forks if resource limits are a concern.
+- Catalog search tests: unit tests for ranking and end-to-end Vitest for frontend search UX.
+
+Documentation
+
+- README: new "Production Deployment" section with build and run commands, required env vars, volume mount advice for SQLite, recommended reverse-proxy/TLS configuration, and health/liveness probe examples.
+- Ops playbook: terraform-import.md describing step-by-step import for ADO resources, common pitfalls, and verification commands.
+- Notifications and Catalog docs: describe impacted-party semantics, cache behavior, and API rate-limit considerations.
+
+Scope and task breakdown guidance
+
+This epic is scoped to a single planning cycle and can be decomposed into ~8–15 tasks, for example:
+1. Add impacted-parties GET/PATCH backend endpoints + unit tests.
+2. Implement ADO org scan and caching layer.
+3. Extend notification fan-out and tests.
+4. Add frontend impacted-parties panel and override UI + Vitest tests.
+5. Implement catalog full-text/semantic search API.
+6. Add frontend search UI and tests.
+7. Terraform import helper endpoint and ops playbook.
+8. Docker-compose smoke-test harness and CI job.
+9. README and ops documentation updates.
+
+Which previous work this unblocks or completes
+
+- Verifies and closes blocked tasks 88, 89, and 92 (production Docker hardening and structured logging) by providing smoke-tests and docs.
+- Complements the apply-hardening work already delivered (apply_status, apply-log, -target support) by making production deploys and promotion flows verifiable and discoverable.
+
+Deliverables
+
+- Updated ralph/epic.md (this file), new API endpoints, frontend changes, tests, CI smoke-test job, and documentation updates. The epic should provide enough detail to generate task-level work items for engineering and QA teams without further clarification.
