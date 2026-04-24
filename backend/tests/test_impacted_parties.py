@@ -244,6 +244,7 @@ async def test_patch_impacted_parties_replaces_previous_overrides(api_client):
 async def test_patch_impacted_parties_preserves_auto_detected_matches(api_client):
     mock_ado = _mock_ado_client(
         processes=[{"typeId": "proc-1", "name": "Scrum"}],
+        wits=[{"referenceName": "Scrum.UserStory", "name": "User Story"}],
         fields=[{"referenceName": "Custom.StoryPoints", "name": "StoryPoints"}],
     )
     app.dependency_overrides[get_ado_client] = lambda: mock_ado
