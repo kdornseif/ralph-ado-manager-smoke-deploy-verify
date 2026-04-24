@@ -125,3 +125,65 @@ async def test_apply_status_terraform_not_available(api_client, monkeypatch):
     assert cs2["apply_status"] == "failed"
     # terraform_apply_result should be present and indicate failure/error when available
     assert cs2["change_payload"] is not None
+
+
+async def test_get_apply_log_no_apply_yet(api_client):
+    """GET apply-log before any apply returns empty strings and idle status."""
+    body = {"title": "Log test - no apply", "entry_point": "prompt"}
+    resp = await api_client.post("/change-sets", json=body)
+    assert resp.status_code == 201
+    cs = resp.json()
+
+    resp2 = await api_client.get(f"/change-sets/{cs['id']}/apply-log")
+    assert resp2.status_code == 200
+    log = resp2.json()
+    assert log["apply_status"] == "idle"
+    assert log["stdout"] == ""
+    assert log["stderr"] == ""
+    assert log["combined_log"] == ""
+
+
+async def test_get_apply_log_after_success(api_client, monkeypatch):
+    """GET apply-log after a successful apply returns stdout and succeeded status."""
+    cs = await _create_and_approve_change_set(api_client)
+
+    async def fake_run_apply(var_file_path=None, auto_approve=True):
+        return TerraformApplyResult(success=True, exit_code=0, stdout="Apply complete!", stderr="")
+
+    runner = SimpleNamespace(run_apply=fake_run_apply)
+    monkeypatch.setattr("ralph_ado.routers.change_sets.get_terraform_runner", lambda: runner)
+
+    await api_client.post(f"/change-sets/{cs['id']}/terraform-apply")
+
+    resp = await api_client.get(f"/change-sets/{cs['id']}/apply-log")
+    assert resp.status_code == 200
+    log = resp.json()
+    assert log["apply_status"] == "succeeded"
+    assert log["stdout"] == "Apply complete!"
+    assert log["combined_log"] == "Apply complete!"
+
+
+async def test_get_apply_log_after_failure(api_client, monkeypatch):
+    """GET apply-log after a failed apply returns stderr and failed status."""
+    cs = await _create_and_approve_change_set(api_client)
+
+    async def fake_run_apply(var_file_path=None, auto_approve=True):
+        return TerraformApplyResult(success=False, exit_code=1, stdout="", stderr="error: something went wrong")
+
+    runner = SimpleNamespace(run_apply=fake_run_apply)
+    monkeypatch.setattr("ralph_ado.routers.change_sets.get_terraform_runner", lambda: runner)
+
+    await api_client.post(f"/change-sets/{cs['id']}/terraform-apply")
+
+    resp = await api_client.get(f"/change-sets/{cs['id']}/apply-log")
+    assert resp.status_code == 200
+    log = resp.json()
+    assert log["apply_status"] == "failed"
+    assert log["stderr"] == "error: something went wrong"
+    assert "error: something went wrong" in log["combined_log"]
+
+
+async def test_get_apply_log_not_found(api_client):
+    """GET apply-log for a non-existent change set returns 404."""
+    resp = await api_client.get("/change-sets/nonexistent-id/apply-log")
+    assert resp.status_code == 404

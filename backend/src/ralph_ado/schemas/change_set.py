@@ -106,3 +106,11 @@ class TerraformDriftResponse(BaseModel):
 
 class InterestedPartiesResponse(BaseModel):
     subscribers: list[str]
+
+
+class ApplyLogResponse(BaseModel):
+    change_set_id: str
+    apply_status: str
+    stdout: str
+    stderr: str
+    combined_log: str

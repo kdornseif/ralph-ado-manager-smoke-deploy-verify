@@ -16,6 +16,7 @@ from ralph_ado.models.notification import NotificationORM
 from ralph_ado.models.subscription import SubscriptionORM
 from ralph_ado.schemas.change_set import (
     AffectedArtifactsUpdate,
+    ApplyLogResponse,
     ApplyStatus,
     ChangeSetCreate,
     ChangeSetEntryPoint,
@@ -569,17 +570,80 @@ async def terraform_apply(
         )
 
     except TerraformNotAvailableError as exc:
+        # Persist a terraform_apply_result so the frontend and tests can inspect
+        # the failure and the change set does not retain a 'running' state.
+        payload["terraform_apply_result"] = {
+            "success": False,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": str(exc),
+        }
+        row.change_payload = payload
         row.apply_status = ApplyStatus.failed.value
         await session.flush()
+        await session.refresh(row)
         return TerraformApplyResponse(
             success=False,
             apply_output="",
             error=str(exc),
         )
+    except Exception as exc:
+        # Ensure unexpected errors do not leave the change set stuck in 'running'.
+        payload["terraform_apply_result"] = {
+            "success": False,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": str(exc),
+        }
+        row.change_payload = payload
+        row.apply_status = ApplyStatus.failed.value
+        await session.flush()
+        # Re-raise so HTTP 500 is returned while state has been persisted.
+        raise
     finally:
         if tmp_dir is not None:
             import shutil
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# Apply-log (read-only; returns stored apply stdout/stderr)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/{change_set_id}/apply-log", response_model=ApplyLogResponse)
+async def get_apply_log(
+    change_set_id: str,
+    session: AsyncSession = Depends(get_db),
+) -> ApplyLogResponse:
+    """Return the stored apply log for a change set.
+
+    Reads ``change_payload["terraform_apply_result"]`` (written by the
+    terraform-apply endpoint) and returns the raw stdout, stderr, and a
+    combined log string along with the current ``apply_status``.  Returns
+    empty strings when no apply has been run yet.  This endpoint is
+    poll-friendly: callers may call it repeatedly while ``apply_status`` is
+    ``running`` to detect completion.
+    """
+    row = await session.get(ChangeSetORM, change_set_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Change set not found")
+
+    apply_result: dict = {}
+    if row.change_payload:
+        apply_result = row.change_payload.get("terraform_apply_result") or {}
+
+    stdout = apply_result.get("stdout", "") or ""
+    stderr = apply_result.get("stderr", "") or ""
+    combined_log = (stdout + "\n" + stderr).strip()
+
+    return ApplyLogResponse(
+        change_set_id=change_set_id,
+        apply_status=row.apply_status or ApplyStatus.idle.value,
+        stdout=stdout,
+        stderr=stderr,
+        combined_log=combined_log,
+    )
 
 
 # ---------------------------------------------------------------------------
