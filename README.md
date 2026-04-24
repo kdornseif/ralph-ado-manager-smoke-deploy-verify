@@ -437,6 +437,50 @@ full (untargeted) apply is run. Always follow a targeted apply with a full plan 
 
 ---
 
+## Terraform Operations
+
+This section provides operational guidance for day-two Terraform activities when using the infra/ directory.
+
+### 1. State File
+
+- Default location: `infra/terraform.tfstate` (local backend, created on first `terraform apply`).
+- For shared team use, configure a remote backend (e.g., Azure Blob Storage) in `infra/main.tf` before the first apply.
+- The state file contains resource IDs and sensitive attribute values; never commit it.
+- Backup one-liner using the same Docker volume pattern already shown in the README:
+
+```
+docker run --rm \
+  -v $(pwd)/infra:/infra \
+  -v $(pwd):/backup \
+  alpine tar czf /backup/terraform_state_backup.tar.gz -C /infra terraform.tfstate
+```
+
+### 2. Importing Existing ADO Resources
+
+- Use the UI's **Import to Terraform State** button (step 5c in the walkthrough) or call the backend endpoint directly (`POST /change-sets/{id}/terraform-import`).
+- For manual CLI imports: `terraform import <resource_address> <ado_resource_id>` inside `infra/`.
+- The backend derives `<resource_address>` and `<ado_resource_id>` from the change set payload fields `terraform_resource_address` and `terraform_resource_id`.
+- After import, run `terraform plan` (or use the UI's **Preview IaC Plan**) to confirm no unintended drift.
+
+### 3. Rollback Procedure
+
+- If a `terraform apply` produces an undesired result:
+  1. Restore the pre-apply state file from a backup (see State File section above).
+  2. Re-run `terraform apply` with the restored state (it will reconcile live ADO resources back to the recorded state). Or use `POST /change-sets/{id}/terraform-apply` via the UI on an appropriately reverted config change set.
+- If the state file was not backed up, use `terraform import` to re-map known resources, then plan and apply the previous desired configuration.
+- Note: ADO resource destruction (`terraform destroy`) is irreversible for some resource types; always back up state before a potentially destructive apply.
+
+### 4. Scoped Applies with -target
+
+- To apply only a single resource without affecting others, use the backend's `terraform_target` field on the change set payload. Set `terraform_target` to the Terraform resource address (e.g., `azuredevops_workitemtype.config_change_set`) before clicking **Apply IaC**.
+- The backend passes `-target=<address>` to `terraform apply`.
+- For CLI usage: `terraform apply -target=<address>` inside `infra/`.
+- Use scoped applies when you need to stage a large change set incrementally or recover from a partially failed apply.
+
+### 5. Environment Variables (docker-compose quickstart)
+
+The environment variables reference already includes `INFRA_DIR` and `IAC_BASE_BRANCH`. Verify they are accurate before changing them. `INFRA_DIR` defaults to `infra/` and `IAC_BASE_BRANCH` defaults to `main`.
+
 ## Notification and Subscription API
 
 The notification system is backed by four REST endpoints. All paths are relative to the backend
