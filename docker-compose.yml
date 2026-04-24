@@ -24,6 +24,7 @@ services:
     build:
       context: ./backend
     restart: "no"
+    user: "root"
     environment:
       - ADO_ORG_URL
       - ADO_PAT
@@ -39,8 +40,8 @@ services:
       - INFRA_DIR
     volumes:
       - ralph_data:/app
-    # Run the app's init_db() which creates/updates the SQLite schema used by the service.
-    command: ["python","-c","import asyncio; from ralph_ado.database import init_db; asyncio.run(init_db())"]
+    # Ensure the volume has correct ownership, then run the app's init_db() to create/update schema.
+    command: ["sh","-c","chown -R appuser:appuser /app || true && python -c \"import asyncio; from ralph_ado.database import init_db; asyncio.run(init_db())\""]
 
   backend:
     build:
