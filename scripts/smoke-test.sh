@@ -10,10 +10,10 @@ echo "2) Verify backend runs as non-root user (whoami from compose run)"
 docker compose run --rm --entrypoint whoami backend
 
 echo "3) Run migrations (migrate service, in-memory DB)"
-docker compose run --rm -e DATABASE_URL=sqlite+aiosqlite:///:memory: migrate
+DATABASE_URL=sqlite+aiosqlite:///:memory: docker compose run --rm migrate
 
 echo "4) Start backend"
-docker compose up -d backend
+DATABASE_URL=sqlite+aiosqlite:///:memory: docker compose up -d backend
 
 echo "5) Wait for /health"
 MAX_WAIT=60
